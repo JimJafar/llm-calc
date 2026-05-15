@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Memory Calculator</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --accent: #6ea8ff;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    padding: 24px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .panel h2 {
+    margin: 0 0 16px;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .span-2 { grid-column: 1 / -1; }
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  input, select, button {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    width: 100%;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  button { cursor: pointer; width: auto; }
+  button:hover { background: var(--border); }
+  .row { display: grid; gap: 12px; }
+  .row.cols-2 { grid-template-columns: 1fr 1fr; }
+  .row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .gpu-row {
+    display: grid;
+    grid-template-columns: 1fr 80px 32px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .gpu-row button {
+    padding: 4px 8px;
+    color: var(--muted);
+  }
+  .search-results {
+    position: relative;
+  }
+  .search-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-top: 4px;
+    max-height: 280px;
+    overflow-y: auto;
+    z-index: 10;
+    display: none;
+  }
+  .search-dropdown.active { display: block; }
+  .search-item {
+    padding: 8px 12px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .search-item:hover { background: var(--border); }
+  .search-item .id { color: var(--text); }
+  .search-item .meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .model-info {
+    background: var(--panel-2);
+    border-radius: 6px;
+    padding: 12px;
+    margin-top: 12px;
+    font-size: 13px;
+  }
+  .model-info .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 16px;
+  }
+  .model-info .k { color: var(--muted); }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    margin-right: 4px;
+  }
+  .badge.moe { background: rgba(192,132,252,0.15); color: var(--purple); }
+  .badge.dense { background: rgba(110,168,255,0.15); color: var(--accent); }
+  .badge.gqa { background: rgba(74,222,128,0.15); color: var(--green); }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .slider-row input[type=range] { flex: 1; width: auto; }
+  .slider-val {
+    min-width: 90px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+  }
+  .bar {
+    height: 32px;
+    background: var(--panel-2);
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    margin: 8px 0;
+    position: relative;
+  }
+  .bar-seg {
+    height: 100%;
+    transition: width 0.2s;
+  }
+  .bar-seg.weights { background: var(--accent); }
+  .bar-seg.kv { background: var(--purple); }
+  .bar-seg.activations { background: var(--amber); }
+  .bar-seg.overflow { background: var(--red); }
+  .bar-limit {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--text);
+    opacity: 0.4;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .legend .item { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; }
+  .verdict {
+    padding: 14px;
+    border-radius: 8px;
+    margin-top: 16px;
+    font-size: 14px;
+  }
+  .verdict.ok { background: rgba(74,222,128,0.1); border: 1px solid rgba(74,222,128,0.3); }
+  .verdict.warn { background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.3); }
+  .verdict.bad { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); }
+  .verdict .title { font-weight: 600; margin-bottom: 4px; }
+  .verdict .detail { color: var(--muted); font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .quant-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .quant-row {
+    display: grid;
+    grid-template-columns: 100px 80px 1fr 80px;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--panel-2);
+    border-radius: 6px;
+    font-size: 13px;
+    align-items: center;
+  }
+  .quant-row.recommended {
+    border: 1px solid var(--green);
+    background: rgba(74,222,128,0.05);
+  }
+  .quant-row .name { font-weight: 500; }
+  .quant-row .size { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .quant-row .note { color: var(--muted); font-size: 12px; }
+  .quant-row .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; text-align: center; }
+  .tag.native { background: rgba(74,222,128,0.15); color: var(--green); }
+  .tag.good { background: rgba(110,168,255,0.15); color: var(--accent); }
+  .tag.ok { background: rgba(251,191,36,0.15); color: var(--amber); }
+  .tag.bad { background: rgba(248,113,113,0.15); color: var(--red); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .loading { color: var(--muted); font-size: 13px; padding: 8px; }
+  .error { color: var(--red); font-size: 13px; padding: 8px; }
+  a { color: var(--accent); }
+  footer {
+    text-align: center;
+    padding: 20px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LLM Memory Calculator</h1>
+    <div class="sub">Estimate context window vs hardware for any HuggingFace model</div>
+  </div>
+  <div class="sub">Data via <a href="https://huggingface.co/api" target="_blank">HuggingFace Hub API</a></div>
+</header>
+
+<main>
+  <!-- Hardware -->
+  <section class="panel">
+    <h2>Hardware</h2>
+    <label>GPU configuration</label>
+    <div id="gpuList"></div>
+    <div class="row cols-2" style="margin-top: 8px;">
+      <select id="gpuPreset"></select>
+      <button id="addGpu">+ Add GPU</button>
+    </div>
+    <div style="margin-top: 16px;">
+      <label>System RAM (GB)</label>
+      <input type="number" id="ramGb" value="64" min="0" step="8">
+      <div class="hint">Used for layer offload when model exceeds VRAM</div>
+    </div>
+    <div class="model-info" id="hwSummary"></div>
+  </section>
+
+  <!-- Model -->
+  <section class="panel">
+    <h2>Model</h2>
+    <label>Search HuggingFace</label>
+    <div class="search-results">
+      <input type="text" id="modelSearch" placeholder="e.g. Qwen3-32B, Llama-3.1, Mixtral, DeepSeek...">
+      <div class="search-dropdown" id="searchDropdown"></div>
+    </div>
+    <div class="hint">Or pick a quick option:</div>
+    <select id="quickModel" style="margin-top: 4px;"></select>
+    <div id="modelInfo"></div>
+  </section>
+
+  <!-- Context -->
+  <section class="panel span-2">
+    <h2>Context & Inference Settings</h2>
+    <div class="row cols-3">
+      <div>
+        <label>Weights variant (file in repo)</label>
+        <select id="variantSelect"><option>— pick a model —</option></select>
+      </div>
+      <div>
+        <label>KV cache precision</label>
+        <select id="kvDtype">
+          <option value="2">FP16 (2 bytes)</option>
+          <option value="1">FP8/INT8 (1 byte)</option>
+          <option value="0.5">Q4 (0.5 bytes)</option>
+        </select>
+      </div>
+      <div>
+        <label>Concurrent sequences (batch)</label>
+        <input type="number" id="batchSize" value="1" min="1" step="1">
+      </div>
+    </div>
+    <div style="margin-top: 16px;">
+      <label>Context window (tokens)</label>
+      <div class="slider-row">
+        <input type="range" id="ctxSlider" min="512" max="32768" step="512" value="8192" style="flex:1">
+        <input type="number" id="ctxInput" value="8192" min="512" step="512" style="width:120px;text-align:right" class="num">
+      </div>
+      <div class="slider-row" style="margin-top: 4px; font-size: 11px; color: var(--muted); justify-content: space-between;">
+        <span>512</span>
+        <span id="ctxNativeLabel">Pick a model to see its native max</span>
+        <span class="num" id="ctxMaxLabel">32,768</span>
+      </div>
+      <div class="hint">Type any value to test RoPE-scaled contexts beyond the model's native max.</div>
+    </div>
+
+    <div style="margin-top: 20px;">
+      <div class="bar" id="memBar"></div>
+      <div class="legend">
+        <div class="item"><span class="swatch" style="background:var(--accent)"></span> Weights <span id="legWeights" class="num"></span></div>
+        <div class="item"><span class="swatch" style="background:var(--purple)"></span> KV cache <span id="legKv" class="num"></span></div>
+        <div class="item"><span class="swatch" style="background:var(--amber)"></span> Activations + overhead <span id="legAct" class="num"></span></div>
+        <div class="item"><span class="swatch" style="background:var(--text);opacity:0.4"></span> VRAM limit</div>
+      </div>
+      <div id="verdict"></div>
+    </div>
+  </section>
+
+  <!-- Recommendations -->
+  <section class="panel span-2">
+    <h2>Recommended Quants for Your Hardware</h2>
+    <div id="recommendations"></div>
+  </section>
+</main>
+
+<footer>
+  Estimates use standard transformer memory math: weights + 2×L×kv_heads×head_dim×ctx×kv_bytes + activations.
+  Real-world usage varies by framework (vLLM, llama.cpp, exllama) ±10–20%.
+</footer>
+
+<script>
+//==========================================================================
+// GPU presets — VRAM in GB, architecture name, compute capability
+//==========================================================================
+const GPU_PRESETS = [
+  // Blackwell
+  { name: "NVIDIA B200", vram: 192, arch: "blackwell", cc: 10.0 },
+  { name: "NVIDIA B100", vram: 192, arch: "blackwell", cc: 10.0 },
+  { name: "RTX PRO 6000 Blackwell", vram: 96, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5090", vram: 32, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5080", vram: 16, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5070 Ti", vram: 16, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5070", vram: 12, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5060 Ti 16GB", vram: 16, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5060 Ti 8GB", vram: 8, arch: "blackwell", cc: 12.0 },
+  { name: "RTX 5060", vram: 8, arch: "blackwell", cc: 12.0 },
+  // Hopper
+  { name: "NVIDIA H200", vram: 141, arch: "hopper", cc: 9.0 },
+  { name: "NVIDIA H100 80GB", vram: 80, arch: "hopper", cc: 9.0 },
+  // Ada Lovelace
+  { name: "RTX 4090", vram: 24, arch: "ada", cc: 8.9 },
+  { name: "RTX 4080 Super", vram: 16, arch: "ada", cc: 8.9 },
+  { name: "RTX 4080", vram: 16, arch: "ada", cc: 8.9 },
+  { name: "RTX 4070 Ti Super", vram: 16, arch: "ada", cc: 8.9 },
+  { name: "RTX 4070", vram: 12, arch: "ada", cc: 8.9 },
+  { name: "L40S", vram: 48, arch: "ada", cc: 8.9 },
+  // Ampere
+  { name: "NVIDIA A100 80GB", vram: 80, arch: "ampere", cc: 8.0 },
+  { name: "NVIDIA A100 40GB", vram: 40, arch: "ampere", cc: 8.0 },
+  { name: "RTX A6000", vram: 48, arch: "ampere", cc: 8.6 },
+  { name: "RTX 3090", vram: 24, arch: "ampere", cc: 8.6 },
+  { name: "RTX 3090 Ti", vram: 24, arch: "ampere", cc: 8.6 },
+  { name: "RTX 3080 12GB", vram: 12, arch: "ampere", cc: 8.6 },
+  // Apple
+  { name: "Apple M3 Max (64GB unified)", vram: 48, arch: "apple", cc: 0 },
+  { name: "Apple M3 Ultra (192GB unified)", vram: 144, arch: "apple", cc: 0 },
+  { name: "Apple M4 Max (128GB unified)", vram: 96, arch: "apple", cc: 0 },
+  // AMD
+  { name: "AMD MI300X", vram: 192, arch: "amd-cdna3", cc: 0 },
+  { name: "AMD Radeon 7900 XTX", vram: 24, arch: "amd-rdna3", cc: 0 },
+  // Older
+  { name: "RTX 2080 Ti", vram: 11, arch: "turing", cc: 7.5 },
+  { name: "Tesla V100 32GB", vram: 32, arch: "volta", cc: 7.0 },
+];
+
+//==========================================================================
+// Quantization formats — effective bits per weight
+//==========================================================================
+const QUANTS = [
+  { id: "fp32",    name: "FP32",        bits: 32,    family: "float" },
+  { id: "fp16",    name: "FP16 / BF16", bits: 16,    family: "float" },
+  { id: "fp8",     name: "FP8",         bits: 8,     family: "float" },
+  { id: "int8",    name: "INT8",        bits: 8,     family: "int" },
+  { id: "q8_0",    name: "Q8_0 (GGUF)", bits: 8.5,   family: "gguf" },
+  { id: "q6_k",    name: "Q6_K (GGUF)", bits: 6.5625,family: "gguf" },
+  { id: "q5_k_m",  name: "Q5_K_M",      bits: 5.69,  family: "gguf" },
+  { id: "q5_k_s",  name: "Q5_K_S",      bits: 5.54,  family: "gguf" },
+  { id: "q4_k_m",  name: "Q4_K_M",      bits: 4.85,  family: "gguf" },
+  { id: "q4_k_s",  name: "Q4_K_S",      bits: 4.58,  family: "gguf" },
+  { id: "awq",     name: "AWQ INT4",    bits: 4.25,  family: "awq" },
+  { id: "gptq4",   name: "GPTQ INT4",   bits: 4.25,  family: "gptq" },
+  { id: "nvfp4",   name: "NVFP4",       bits: 4.5,   family: "fp4" },
+  { id: "mxfp4",   name: "MXFP4",       bits: 4.25,  family: "fp4" },
+  { id: "q3_k_m",  name: "Q3_K_M",      bits: 3.91,  family: "gguf" },
+  { id: "q3_k_s",  name: "Q3_K_S",      bits: 3.5,   family: "gguf" },
+  { id: "q2_k",    name: "Q2_K",        bits: 2.96,  family: "gguf" },
+  { id: "iq2_xs",  name: "IQ2_XS",      bits: 2.31,  family: "gguf" },
+  { id: "iq1_s",   name: "IQ1_S",       bits: 1.56,  family: "gguf" },
+];
+
+//==========================================================================
+// Quant compatibility per GPU architecture
+// "native" = hardware-accelerated, "good" = software-fast, "ok" = works but slower, "bad" = unsupported or terrible
+//==========================================================================
+const COMPAT = {
+  blackwell: { fp32:"good", fp16:"native", fp8:"native", int8:"native", q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"good", gptq4:"good", nvfp4:"native", mxfp4:"native", q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  hopper:    { fp32:"good", fp16:"native", fp8:"native", int8:"native", q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"good", gptq4:"good", nvfp4:"bad",    mxfp4:"good",   q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  ada:       { fp32:"good", fp16:"native", fp8:"good",   int8:"native", q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"native",gptq4:"native",nvfp4:"bad",    mxfp4:"ok",    q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  ampere:    { fp32:"good", fp16:"native", fp8:"bad",    int8:"native", q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"native",gptq4:"native",nvfp4:"bad",    mxfp4:"bad",   q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  turing:    { fp32:"good", fp16:"good",   fp8:"bad",    int8:"native", q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"good",  gptq4:"good",  nvfp4:"bad",    mxfp4:"bad",   q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  volta:     { fp32:"good", fp16:"good",   fp8:"bad",    int8:"good",   q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"ok",    gptq4:"ok",    nvfp4:"bad",    mxfp4:"bad",   q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  apple:     { fp32:"good", fp16:"native", fp8:"bad",    int8:"good",   q8_0:"native",q6_k:"native",q5_k_m:"native",q5_k_s:"native",q4_k_m:"native",q4_k_s:"native",awq:"ok",gptq4:"ok",nvfp4:"bad",mxfp4:"ok",q3_k_m:"native",q3_k_s:"native",q2_k:"native",iq2_xs:"native",iq1_s:"native" },
+  "amd-cdna3":{fp32:"good", fp16:"native", fp8:"native", int8:"native", q8_0:"good", q6_k:"good", q5_k_m:"good", q5_k_s:"good", q4_k_m:"good", q4_k_s:"good", awq:"ok",    gptq4:"ok",    nvfp4:"bad",    mxfp4:"ok",    q3_k_m:"good", q3_k_s:"good", q2_k:"good", iq2_xs:"good", iq1_s:"good" },
+  "amd-rdna3":{fp32:"good", fp16:"good",   fp8:"bad",    int8:"good",   q8_0:"native",q6_k:"native",q5_k_m:"native",q5_k_s:"native",q4_k_m:"native",q4_k_s:"native",awq:"ok",gptq4:"ok",nvfp4:"bad",mxfp4:"bad",q3_k_m:"native",q3_k_s:"native",q2_k:"native",iq2_xs:"native",iq1_s:"native" },
+};
+
+//==========================================================================
+// Curated quick-pick models (so calculator works without API call)
+//==========================================================================
+const QUICK_MODELS = [
+  { id: "Qwen/Qwen2.5-7B-Instruct" },
+  { id: "Qwen/Qwen2.5-14B-Instruct" },
+  { id: "Qwen/Qwen2.5-32B-Instruct" },
+  { id: "Qwen/Qwen2.5-72B-Instruct" },
+  { id: "Qwen/Qwen2.5-Coder-32B-Instruct" },
+  { id: "meta-llama/Llama-3.1-8B-Instruct" },
+  { id: "meta-llama/Llama-3.1-70B-Instruct" },
+  { id: "meta-llama/Llama-3.3-70B-Instruct" },
+  { id: "mistralai/Mistral-7B-Instruct-v0.3" },
+  { id: "mistralai/Mixtral-8x7B-Instruct-v0.1" },
+  { id: "mistralai/Mixtral-8x22B-Instruct-v0.1" },
+  { id: "deepseek-ai/DeepSeek-V3" },
+  { id: "deepseek-ai/DeepSeek-R1" },
+  { id: "google/gemma-2-9b-it" },
+  { id: "google/gemma-2-27b-it" },
+  { id: "microsoft/Phi-3.5-mini-instruct" },
+];
+
+//==========================================================================
+// safetensors / quant dtype sizes (bytes per element)
+//==========================================================================
+const BYTES_PER_DTYPE = {
+  F64: 8, I64: 8, U64: 8,
+  F32: 4, I32: 4, U32: 4,
+  BF16: 2, F16: 2, I16: 2, U16: 2,
+  F8_E4M3: 1, F8_E5M2: 1, I8: 1, U8: 1, BOOL: 1,
+  F4: 0.5, I4: 0.5, U4: 0.5,
+};
+
+//==========================================================================
+// Quant detection from filename / repo name
+// Returns { name, bpw } or null
+//==========================================================================
+const QUANT_PATTERNS = [
+  { re: /\bIQ1_(S|M|XS)\b/i,  name: "IQ1",      bpw: 1.6 },
+  { re: /\bIQ2_(XXS|XS|S|M)\b/i, name: "IQ2",   bpw: 2.3 },
+  { re: /\bIQ3_(XXS|XS|S|M)\b/i, name: "IQ3",   bpw: 3.3 },
+  { re: /\bIQ4_(XS|NL)\b/i,   name: "IQ4",      bpw: 4.25 },
+  { re: /\bQ2_K(_[A-Z]+)?\b/i, name: "Q2_K",    bpw: 2.96 },
+  { re: /\bQ3_K(_[A-Z]+)?\b/i, name: "Q3_K",    bpw: 3.91 },
+  { re: /\bQ4_K_M\b/i,        name: "Q4_K_M",   bpw: 4.85 },
+  { re: /\bQ4_K_S\b/i,        name: "Q4_K_S",   bpw: 4.58 },
+  { re: /\bQ4_K(_[A-Z]+)?\b/i, name: "Q4_K",    bpw: 4.85 },
+  { re: /\bQ4_0\b/i,          name: "Q4_0",     bpw: 4.55 },
+  { re: /\bQ4_1\b/i,          name: "Q4_1",     bpw: 4.94 },
+  { re: /\bQ5_K_M\b/i,        name: "Q5_K_M",   bpw: 5.69 },
+  { re: /\bQ5_K_S\b/i,        name: "Q5_K_S",   bpw: 5.54 },
+  { re: /\bQ5_K(_[A-Z]+)?\b/i, name: "Q5_K",    bpw: 5.69 },
+  { re: /\bQ6_K(_[A-Z]+)?\b/i, name: "Q6_K",    bpw: 6.56 },
+  { re: /\bQ8_K(_[A-Z]+)?\b/i, name: "Q8_K",    bpw: 8.5 },
+  { re: /\bQ8_0\b/i,          name: "Q8_0",     bpw: 8.5 },
+  { re: /\bNVFP4\b/i,         name: "NVFP4",    bpw: 4.5 },
+  { re: /\bMXFP4\b/i,         name: "MXFP4",    bpw: 4.25 },
+  { re: /\bFP4\b/i,           name: "FP4",      bpw: 4 },
+  { re: /\bMXFP8(_[A-Z_]+)?\b/i, name: "MXFP8", bpw: 8.25 },
+  { re: /\bFP8\b/i,           name: "FP8",      bpw: 8 },
+  { re: /\bMLX[-_]?(\d+)bit\b/i, name: "MLX",   bpw: null }, // bpw filled from match
+  { re: /\bAWQ\b/i,           name: "AWQ-INT4", bpw: 4.25 },
+  { re: /\bGPTQ\b/i,          name: "GPTQ-INT4", bpw: 4.25 },
+  { re: /\bINT4\b/i,          name: "INT4",     bpw: 4.25 },
+  { re: /\bINT8\b/i,          name: "INT8",     bpw: 8 },
+  { re: /\b(BF16|FP16|F16)\b/i, name: "F16/BF16", bpw: 16 },
+  { re: /\bFP32\b/i,          name: "FP32",     bpw: 32 },
+];
+
+function detectQuant(filename) {
+  for (const p of QUANT_PATTERNS) {
+    const m = filename.match(p.re);
+    if (m) {
+      let bpw = p.bpw;
+      if (p.name === "MLX" && m[1]) bpw = parseInt(m[1]) + 0.5; // overhead for scales
+      return { name: p.name + (p.name === "MLX" && m[1] ? `-${m[1]}bit` : ""), bpw };
+    }
+  }
+  return null;
+}
+
+//==========================================================================
+// State (hardware config persists in localStorage)
+//==========================================================================
+const HW_KEY = "llmcalc.hw.v1";
+function loadHw() {
+  try {
+    const s = JSON.parse(localStorage.getItem(HW_KEY) || "null");
+    if (s && Array.isArray(s.gpus) && s.gpus.length) return s;
+  } catch (e) {}
+  return { gpus: [{ name: "RTX 5090", vram: 32, arch: "blackwell", cc: 12.0, count: 1 }], ram: 64 };
+}
+function saveHw() {
+  try { localStorage.setItem(HW_KEY, JSON.stringify({ gpus: state.gpus, ram: state.ram })); } catch (e) {}
+}
+
+const _hw = loadHw();
+const state = {
+  gpus: _hw.gpus,
+  ram: _hw.ram,
+  model: null,            // architecture/config info
+  variants: [],           // [{ filename, bytes, quantName, bpw }]
+  variantIdx: 0,
+  ctx: 8192,
+  kvBytes: 2,
+  batch: 1,
+};
+
+//==========================================================================
+// Memory math
+//==========================================================================
+function weightBytesAt(params, bpw) {
+  // Adds small overhead for non-weight tensors (norms, scales) kept in fp16
+  return params * bpw / 8 * 1.03;
+}
+function kvCacheBytes(model, ctx, kvBytes, batch) {
+  if (!model) return 0;
+  return 2 * model.layers * model.kvHeads * model.headDim * ctx * kvBytes * batch;
+}
+function activationBytes(model, ctx, batch) {
+  if (!model) return 0;
+  // Rough estimate: peak activation memory ~ batch * ctx * hidden * 4 bytes + framework overhead ~1GB
+  return batch * ctx * model.hidden * 4 + 0.8e9;
+}
+function fmtGB(bytes) {
+  return (bytes / 1024 ** 3).toFixed(2) + " GB";
+}
+function fmtParams(n) {
+  if (n >= 1e12) return (n/1e12).toFixed(2) + "T";
+  if (n >= 1e9) return (n/1e9).toFixed(1) + "B";
+  if (n >= 1e6) return (n/1e6).toFixed(0) + "M";
+  return n.toString();
+}
+
+//==========================================================================
+// HuggingFace API
+//==========================================================================
+const HF_CACHE = {};
+
+async function hfSearch(q) {
+  // No pipeline filter — GGUF / AWQ / GPTQ / MLX repos typically don't set pipeline_tag,
+  // so filtering on text-generation hides most quantized repos.
+  const url = `https://huggingface.co/api/models?search=${encodeURIComponent(q)}&sort=downloads&direction=-1&limit=20`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("Search failed");
+  return await r.json();
+}
+
+async function hfModelMeta(id) {
+  if (HF_CACHE[id]) return HF_CACHE[id];
+  const r = await fetch(`https://huggingface.co/api/models/${id}`);
+  if (!r.ok) throw new Error("Model not found");
+  const meta = await r.json();
+  HF_CACHE[id] = meta;
+  return meta;
+}
+
+async function hfConfig(id) {
+  const key = "cfg:" + id;
+  if (HF_CACHE[key]) return HF_CACHE[key];
+  const r = await fetch(`https://huggingface.co/${id}/raw/main/config.json`);
+  if (!r.ok) throw new Error("config.json not available (try the original/unquantized repo)");
+  const cfg = await r.json();
+  HF_CACHE[key] = cfg;
+  return cfg;
+}
+
+async function hfTree(id) {
+  const key = "tree:" + id;
+  if (HF_CACHE[key]) return HF_CACHE[key];
+  const r = await fetch(`https://huggingface.co/api/models/${id}/tree/main?recursive=true`);
+  if (!r.ok) throw new Error("tree fetch failed");
+  const t = await r.json();
+  HF_CACHE[key] = t;
+  return t;
+}
+
+// Read a config field, looking in text_config / language_config / llm_config first
+function cfgField(cfg, ...keys) {
+  const sub = cfg.text_config || cfg.language_config || cfg.llm_config || {};
+  for (const k of keys) {
+    if (sub[k] !== undefined && sub[k] !== null) return sub[k];
+    if (cfg[k] !== undefined && cfg[k] !== null) return cfg[k];
+  }
+  return undefined;
+}
+
+//==========================================================================
+// Parse model from API responses
+//==========================================================================
+function parseModelFromConfig(id, meta, cfg) {
+  const layers = cfgField(cfg, "num_hidden_layers", "n_layer", "num_layers") || 32;
+  const hidden = cfgField(cfg, "hidden_size", "n_embd", "d_model") || 4096;
+  const heads = cfgField(cfg, "num_attention_heads", "n_head") || 32;
+  const kvHeads = cfgField(cfg, "num_key_value_heads", "num_kv_heads") || heads;
+  const explicitHeadDim = cfgField(cfg, "head_dim");
+  const headDim = explicitHeadDim || (hidden / heads);
+  const vocab = cfgField(cfg, "vocab_size") || 32000;
+  const intermediate = cfgField(cfg, "intermediate_size", "ffn_dim", "n_inner") || (hidden * 4);
+  const maxCtx = cfgField(cfg, "max_position_embeddings", "max_seq_len", "max_sequence_length", "n_positions") || 8192;
+
+  const isMoe = !!cfgField(cfg, "num_local_experts", "num_experts", "n_routed_experts");
+  const numExperts = cfgField(cfg, "num_local_experts", "num_experts", "n_routed_experts") || 0;
+  const expertsActive = cfgField(cfg, "num_experts_per_tok", "experts_per_token", "num_experts_per_token") || 0;
+
+  // Estimate base (un-quantized) param count from architecture for "what-if other quants" math.
+  // Embedding + lm_head (assume not tied for safety): 2 * vocab * hidden
+  // Attention: Q (hidden*heads*head_dim) + K,V (hidden*kv_heads*head_dim each) + O (heads*head_dim*hidden)
+  // FFN (SwiGLU): 3 * hidden * intermediate; if MoE, multiplied by numExperts
+  const attnPerLayer = hidden * heads * headDim + 2 * hidden * kvHeads * headDim + heads * headDim * hidden;
+  const ffnPerLayer = (isMoe && numExperts > 0 ? numExperts : 1) * 3 * hidden * intermediate;
+  let estimatedParams = 2 * vocab * hidden + layers * (attnPerLayer + ffnPerLayer);
+
+  // Override with safetensors total if model is unquantized (BF16/F16 only)
+  if (meta?.safetensors?.parameters) {
+    const params = meta.safetensors.parameters;
+    const dtypes = Object.keys(params);
+    const isPure = dtypes.every(d => ["BF16","F16","F32"].includes(d));
+    if (isPure && meta.safetensors.total) estimatedParams = meta.safetensors.total;
+  }
+
+  // Also try name-based override (e.g. "27B", "70B")
+  const nameForParse = id.split("/").pop();
+  const nameM = nameForParse.match(/(\d+(?:\.\d+)?)\s*[Bb](?![a-z])/);
+  if (nameM && !meta?.safetensors?.total) {
+    const fromName = parseFloat(nameM[1]) * 1e9;
+    // Prefer name only if architecture estimate is way off (>30% different)
+    if (Math.abs(fromName - estimatedParams) / estimatedParams > 0.3) {
+      estimatedParams = fromName;
+    }
+  }
+
+  let activeParams = estimatedParams;
+  if (isMoe && numExperts > 0 && expertsActive > 0) {
+    const am = nameForParse.match(/[Aa](\d+(?:\.\d+)?)[Bb]/);
+    if (am) {
+      activeParams = parseFloat(am[1]) * 1e9;
+    } else {
+      activeParams = estimatedParams * (0.3 + 0.7 * expertsActive / numExperts);
+    }
+  }
+
+  return {
+    id,
+    params: estimatedParams,
+    activeParams,
+    layers, hidden, heads, kvHeads, headDim, vocab, intermediate,
+    isMoe, experts: numExperts, expertsActive,
+    maxCtx,
+    arch: cfg.architectures?.[0] || "Unknown",
+  };
+}
+
+//==========================================================================
+// From the tree + safetensors info, build a list of weight "variants" the user can pick.
+// - For multi-GGUF repos: each .gguf file is a separate variant
+// - For safetensors repos (possibly sharded): one combined variant
+//==========================================================================
+function buildVariants(id, tree, meta) {
+  const variants = [];
+  const isWeight = f => /\.(gguf|safetensors|bin)$/i.test(f.path) && !/index/i.test(f.path);
+  const weightFiles = tree.filter(isWeight);
+
+  const ggufs = weightFiles.filter(f => /\.gguf$/i.test(f.path));
+  const safets = weightFiles.filter(f => /\.safetensors$/i.test(f.path));
+  const bins   = weightFiles.filter(f => /\.bin$/i.test(f.path));
+
+  if (ggufs.length > 1) {
+    // Multi-quant GGUF repo: each file is a variant.
+    // Some quants are split across multiple files (-00001-of-00002.gguf). Group by base.
+    const groups = {};
+    for (const f of ggufs) {
+      const base = f.path.replace(/-\d{5}-of-\d{5}\.gguf$/i, ".gguf");
+      if (!groups[base]) groups[base] = { paths: [], bytes: 0 };
+      groups[base].paths.push(f.path);
+      groups[base].bytes += sizeOf(f);
+    }
+    for (const [base, g] of Object.entries(groups)) {
+      const q = detectQuant(base) || { name: "GGUF", bpw: null };
+      variants.push({ filename: base, bytes: g.bytes, quantName: q.name, bpw: q.bpw });
+    }
+  } else {
+    // Single combined model (possibly sharded safetensors/bin/gguf)
+    const all = [...safets, ...bins, ...ggufs];
+    if (all.length) {
+      const bytes = all.reduce((s, f) => s + sizeOf(f), 0);
+      // Detect quant from repo name first, then safetensors dtype mix
+      let q = detectQuant(id);
+      if (!q && meta?.safetensors?.parameters) {
+        const p = meta.safetensors.parameters;
+        const dtypes = Object.keys(p);
+        const totalParams = meta.safetensors.total || Object.values(p).reduce((a,b)=>a+b,0);
+        const avgBytes = bytes / totalParams; // bytes per "param entry"
+        const isPure = dtypes.every(d => ["BF16","F16"].includes(d));
+        if (isPure) q = { name: "F16/BF16", bpw: 16 };
+        else if (dtypes.includes("U32") || dtypes.includes("I32")) {
+          // Quantized — compute effective bpw from total bytes / inferred param count
+          // For quantized safetensors, total bytes ÷ "effective params" gives bpw/8
+          // We estimate effective params from architecture
+          q = { name: "Quantized", bpw: null };
+        } else if (dtypes.includes("F8_E4M3") || dtypes.includes("F8_E5M2")) {
+          q = { name: "FP8", bpw: 8.0 };
+        } else if (dtypes.includes("I8") || dtypes.includes("U8")) {
+          q = { name: "INT8", bpw: 8.0 };
+        }
+      }
+      if (!q) q = { name: "Unknown", bpw: null };
+      variants.push({ filename: all.length > 1 ? `(${all.length} shards)` : all[0].path, bytes, quantName: q.name, bpw: q.bpw });
+    }
+  }
+  return variants.sort((a,b) => a.bytes - b.bytes);
+}
+
+function sizeOf(f) {
+  return (f.lfs?.size) || f.size || 0;
+}
+
+//==========================================================================
+// UI rendering
+//==========================================================================
+function renderGpuList() {
+  const c = document.getElementById("gpuList");
+  c.innerHTML = "";
+  state.gpus.forEach((g, i) => {
+    const row = document.createElement("div");
+    row.className = "gpu-row";
+    row.innerHTML = `
+      <div style="font-size:13px">${g.name} <span style="color:var(--muted)">(${g.vram} GB, ${g.arch})</span></div>
+      <input type="number" value="${g.count}" min="1" max="16" data-idx="${i}" class="gpu-count">
+      <button data-idx="${i}" class="gpu-remove">×</button>
+    `;
+    c.appendChild(row);
+  });
+  c.querySelectorAll(".gpu-count").forEach(el => {
+    el.onchange = e => { state.gpus[+e.target.dataset.idx].count = Math.max(1, +e.target.value); saveHw(); update(); };
+  });
+  c.querySelectorAll(".gpu-remove").forEach(el => {
+    el.onclick = e => { state.gpus.splice(+e.target.dataset.idx, 1); saveHw(); renderGpuList(); update(); };
+  });
+}
+
+function renderGpuPreset() {
+  const sel = document.getElementById("gpuPreset");
+  sel.innerHTML = GPU_PRESETS.map((g,i) => `<option value="${i}">${g.name} — ${g.vram}GB</option>`).join("");
+  sel.value = GPU_PRESETS.findIndex(g => g.name === "RTX 5090");
+}
+
+function renderQuickModels() {
+  const sel = document.getElementById("quickModel");
+  sel.innerHTML = `<option value="">— pick a popular model —</option>` +
+    QUICK_MODELS.map(m => `<option value="${m.id}">${m.id}</option>`).join("");
+}
+
+function renderVariantSelect() {
+  const sel = document.getElementById("variantSelect");
+  if (!state.variants.length) {
+    sel.innerHTML = `<option>— pick a model —</option>`;
+    return;
+  }
+  sel.innerHTML = state.variants.map((v, i) =>
+    `<option value="${i}">${v.quantName}${v.bpw ? ` (${v.bpw.toFixed(2)} bpw)` : ""} — ${fmtGB(v.bytes)} — ${v.filename}</option>`
+  ).join("");
+  sel.value = state.variantIdx;
+}
+
+function totalVram() {
+  return state.gpus.reduce((s,g) => s + g.vram * g.count, 0) * 1024 ** 3;
+}
+
+function primaryArch() {
+  return state.gpus[0]?.arch || "ampere";
+}
+
+function renderHwSummary() {
+  const totalGb = state.gpus.reduce((s,g) => s + g.vram * g.count, 0);
+  const archs = [...new Set(state.gpus.map(g => g.arch))];
+  document.getElementById("hwSummary").innerHTML = `
+    <div class="grid">
+      <div class="k">Total VRAM</div><div class="num">${totalGb} GB</div>
+      <div class="k">GPU count</div><div class="num">${state.gpus.reduce((s,g)=>s+g.count,0)}</div>
+      <div class="k">Architecture</div><div>${archs.join(", ")}</div>
+      <div class="k">System RAM</div><div class="num">${state.ram} GB</div>
+    </div>
+  `;
+}
+
+function renderModelInfo() {
+  const m = state.model;
+  const el = document.getElementById("modelInfo");
+  if (!m) { el.innerHTML = ""; return; }
+  const gqa = m.kvHeads < m.heads;
+  const v = state.variants[state.variantIdx];
+  el.innerHTML = `
+    <div class="model-info">
+      <div style="margin-bottom: 10px;">
+        ${m.isMoe ? `<span class="badge moe">MoE ${m.experts}E·${m.expertsActive}A</span>` : `<span class="badge dense">Dense</span>`}
+        ${gqa ? `<span class="badge gqa">GQA ${m.heads}:${m.kvHeads}</span>` : ""}
+        <span style="color:var(--muted);font-size:12px">${m.arch}</span>
+      </div>
+      <div class="grid">
+        ${v ? `<div class="k">Selected variant</div><div><b>${v.quantName}</b> · ${fmtGB(v.bytes)} on disk</div>` : ""}
+        <div class="k">Total params (est.)</div><div class="num">${fmtParams(m.params)}</div>
+        ${m.isMoe ? `<div class="k">Active params/token</div><div class="num">${fmtParams(m.activeParams)}</div>` : ""}
+        <div class="k">Layers</div><div class="num">${m.layers}</div>
+        <div class="k">Hidden size</div><div class="num">${m.hidden}</div>
+        <div class="k">Heads (attn / KV)</div><div class="num">${m.heads} / ${m.kvHeads}</div>
+        <div class="k">Head dim</div><div class="num">${m.headDim}</div>
+        <div class="k">Native ctx</div><div class="num">${m.maxCtx.toLocaleString()}</div>
+      </div>
+    </div>
+  `;
+
+  // update ctx slider max to model's native max
+  const sl = document.getElementById("ctxSlider");
+  sl.max = Math.max(m.maxCtx, 2048);
+  sl.value = Math.min(state.ctx, +sl.max);
+  state.ctx = +sl.value;
+  document.getElementById("ctxMaxLabel").textContent = (+sl.max).toLocaleString();
+  document.getElementById("ctxNativeLabel").textContent = `native max: ${m.maxCtx.toLocaleString()}`;
+  updateCtxLabel();
+}
+
+function updateCtxLabel() {
+  const inp = document.getElementById("ctxInput");
+  if (document.activeElement !== inp) inp.value = state.ctx;
+  document.getElementById("ctxSlider").value = Math.min(state.ctx, +document.getElementById("ctxSlider").max);
+}
+
+function renderMemBar() {
+  const m = state.model;
+  const v = state.variants[state.variantIdx];
+  if (!m || !v) {
+    document.getElementById("memBar").innerHTML = "";
+    document.getElementById("verdict").innerHTML = `<div class="verdict warn"><div class="title">Pick a model</div><div class="detail">Search or use the quick-pick dropdown to begin.</div></div>`;
+    return;
+  }
+  const wBytes = v.bytes; // exact on-disk size of the selected variant
+  const kvBytes = kvCacheBytes(m, state.ctx, state.kvBytes, state.batch);
+  const actBytes = activationBytes(m, state.ctx, state.batch);
+  const total = wBytes + kvBytes + actBytes;
+  const vram = totalVram();
+  const ramBytes = state.ram * 1024 ** 3;
+
+  // Scale: bar represents max(total, vram) so both are visible
+  const scale = Math.max(total, vram) * 1.05;
+  const pct = b => (b / scale) * 100 + "%";
+  const vramMark = (vram / scale) * 100;
+
+  document.getElementById("memBar").innerHTML = `
+    <div class="bar-seg weights" style="width:${pct(wBytes)}"></div>
+    <div class="bar-seg kv" style="width:${pct(kvBytes)}"></div>
+    <div class="bar-seg activations" style="width:${pct(actBytes)}"></div>
+    <div class="bar-limit" style="left:${vramMark}%"></div>
+  `;
+
+  document.getElementById("legWeights").textContent = fmtGB(wBytes);
+  document.getElementById("legKv").textContent = fmtGB(kvBytes);
+  document.getElementById("legAct").textContent = fmtGB(actBytes);
+
+  // Verdict
+  const verdEl = document.getElementById("verdict");
+  if (total <= vram) {
+    const headroom = vram - total;
+    verdEl.innerHTML = `<div class="verdict ok"><div class="title">✓ Fits in VRAM (${fmtGB(total)} / ${fmtGB(vram)})</div>
+      <div class="detail">Headroom: ${fmtGB(headroom)}. Full GPU inference at native speed.</div></div>`;
+  } else if (total <= vram + ramBytes) {
+    const overflow = total - vram;
+    const layerSize = wBytes / m.layers;
+    const offloadLayers = Math.ceil(overflow / layerSize);
+    verdEl.innerHTML = `<div class="verdict warn"><div class="title">⚠ Needs partial CPU offload (${fmtGB(total)} / ${fmtGB(vram)} VRAM)</div>
+      <div class="detail">~${offloadLayers} of ${m.layers} layers must run on CPU/RAM (${fmtGB(overflow)} overflow). Expect 3–10× slowdown vs full GPU. llama.cpp <code>-ngl ${m.layers - offloadLayers}</code>.</div></div>`;
+  } else {
+    verdEl.innerHTML = `<div class="verdict bad"><div class="title">✗ Won't fit (${fmtGB(total)} needed, ${fmtGB(vram + ramBytes)} available)</div>
+      <div class="detail">Try a more aggressive quant, smaller model, or shorter context. Need ${fmtGB(total - vram - ramBytes)} more memory.</div></div>`;
+  }
+}
+
+function renderRecommendations() {
+  const m = state.model;
+  const el = document.getElementById("recommendations");
+  if (!m) { el.innerHTML = `<div class="hint">Select a model to see recommended quants.</div>`; return; }
+
+  const vram = totalVram();
+  const arch = primaryArch();
+  const ramBytes = state.ram * 1024 ** 3;
+  const kvBytes = kvCacheBytes(m, state.ctx, state.kvBytes, state.batch);
+  const actBytes = activationBytes(m, state.ctx, state.batch);
+
+  const rows = QUANTS.map(q => {
+    const wBytes = weightBytesAt(m.params, q.bits);
+    const total = wBytes + kvBytes + actBytes;
+    const compat = COMPAT[arch]?.[q.id] || "ok";
+    const fits = total <= vram ? "fits" : (total <= vram + ramBytes ? "offload" : "no-fit");
+    return { q, total, wBytes, compat, fits };
+  });
+
+  const fittingNative = rows.filter(r => r.fits === "fits" && r.compat === "native").sort((a,b) => b.q.bits - a.q.bits);
+  const fittingGood = rows.filter(r => r.fits === "fits" && r.compat === "good").sort((a,b) => b.q.bits - a.q.bits);
+  const recommended = fittingNative[0] || fittingGood[0];
+
+  el.innerHTML = `
+    <div class="hint" style="margin-bottom:12px">
+      Hypothetical sizes for this model at every quant (using estimated base param count: <b>${fmtParams(m.params)}</b>).
+      ${recommended ?
+        `<br><b style="color:var(--green)">→ Best for your hardware:</b> <b>${recommended.q.name}</b> — ${fmtGB(recommended.total)} total, ${recommended.compat === "native" ? "hardware-accelerated" : "well-supported"} on ${arch}.
+         ${arch === "blackwell" && recommended.q.id !== "nvfp4" ? `<br><span style="color:var(--amber)">Note: NVFP4 is Blackwell's native 4-bit format — search HuggingFace for an NVFP4 variant of this model if available.</span>` : ""}` :
+        `<br><span style="color:var(--red)">No quant fits in VRAM at current context. Reduce context or use partial offload.</span>`
+      }
+    </div>
+    <div class="quant-list">
+      <div class="quant-row" style="background:transparent;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:0.05em">
+        <div>Quant</div><div>Bits</div><div>Total memory @ ctx</div><div>${arch}</div>
+      </div>
+      ${rows.map(r => {
+        const isRec = recommended && r.q.id === recommended.q.id;
+        const tagClass = r.compat === "native" ? "native" : r.compat === "good" ? "good" : r.compat === "ok" ? "ok" : "bad";
+        const fitIcon = r.fits === "fits" ? "✓" : r.fits === "offload" ? "⚠" : "✗";
+        const fitColor = r.fits === "fits" ? "var(--green)" : r.fits === "offload" ? "var(--amber)" : "var(--red)";
+        return `
+          <div class="quant-row ${isRec ? "recommended" : ""}">
+            <div class="name">${r.q.name}${isRec ? " <span style='color:var(--green)'>★</span>" : ""}</div>
+            <div class="size">${r.q.bits.toFixed(2)} bpw</div>
+            <div><span style="color:${fitColor}">${fitIcon}</span> ${fmtGB(r.total)} <span style="color:var(--muted);font-size:11px">(weights ${fmtGB(r.wBytes)})</span></div>
+            <div class="tag ${tagClass}">${r.compat}</div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function update() {
+  renderHwSummary();
+  renderVariantSelect();
+  renderModelInfo();
+  renderMemBar();
+  renderRecommendations();
+}
+
+//==========================================================================
+// Event wiring
+//==========================================================================
+function init() {
+  document.getElementById("ramGb").value = state.ram;
+  renderGpuPreset();
+  renderGpuList();
+  renderQuickModels();
+  renderVariantSelect();
+
+  document.getElementById("addGpu").onclick = () => {
+    const idx = +document.getElementById("gpuPreset").value;
+    const g = GPU_PRESETS[idx];
+    state.gpus.push({ ...g, count: 1 });
+    saveHw(); renderGpuList(); update();
+  };
+
+  document.getElementById("ramGb").onchange = e => { state.ram = +e.target.value; saveHw(); update(); };
+
+  // Search
+  let searchTimer;
+  const searchEl = document.getElementById("modelSearch");
+  const dropEl = document.getElementById("searchDropdown");
+  searchEl.oninput = () => {
+    clearTimeout(searchTimer);
+    const q = searchEl.value.trim();
+    if (q.length < 2) { dropEl.classList.remove("active"); return; }
+    searchTimer = setTimeout(async () => {
+      dropEl.innerHTML = `<div class="loading">Searching HuggingFace...</div>`;
+      dropEl.classList.add("active");
+      try {
+        const results = await hfSearch(q);
+        if (!results.length) { dropEl.innerHTML = `<div class="loading">No matches</div>`; return; }
+        dropEl.innerHTML = results.map(r => `
+          <div class="search-item" data-id="${r.id}">
+            <div class="id">${r.id}</div>
+            <div class="meta">${(r.downloads || 0).toLocaleString()} downloads · ${r.likes || 0} likes ${r.tags?.includes("gguf") ? "· GGUF" : ""}${r.tags?.includes("awq") ? "· AWQ" : ""}</div>
+          </div>
+        `).join("");
+        dropEl.querySelectorAll(".search-item").forEach(item => {
+          item.onclick = () => {
+            const id = item.dataset.id;
+            searchEl.value = id;
+            dropEl.classList.remove("active");
+            loadModel(id);
+          };
+        });
+      } catch (e) {
+        dropEl.innerHTML = `<div class="error">Search failed: ${e.message}</div>`;
+      }
+    }, 300);
+  };
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".search-results")) dropEl.classList.remove("active");
+  });
+
+  document.getElementById("quickModel").onchange = e => {
+    if (e.target.value) loadModel(e.target.value);
+  };
+
+  document.getElementById("variantSelect").onchange = e => { state.variantIdx = +e.target.value || 0; update(); };
+  document.getElementById("kvDtype").onchange = e => { state.kvBytes = +e.target.value; update(); };
+  document.getElementById("batchSize").onchange = e => { state.batch = Math.max(1, +e.target.value); update(); };
+
+  const slider = document.getElementById("ctxSlider");
+  const ctxInput = document.getElementById("ctxInput");
+  slider.oninput = e => {
+    state.ctx = +e.target.value;
+    updateCtxLabel();
+    renderMemBar();
+    renderRecommendations();
+  };
+  ctxInput.oninput = e => {
+    const v = Math.max(512, Math.min(2097152, +e.target.value || 512));
+    state.ctx = v;
+    renderMemBar();
+    renderRecommendations();
+    // keep slider in sync without overriding what user typed
+    const sl = document.getElementById("ctxSlider");
+    sl.value = Math.min(v, +sl.max);
+  };
+
+  update();
+}
+
+async function loadModel(id) {
+  const info = document.getElementById("modelInfo");
+  info.innerHTML = `<div class="model-info loading">Loading ${id}...</div>`;
+  try {
+    const [meta, cfg, tree] = await Promise.all([
+      hfModelMeta(id).catch(() => null),
+      hfConfig(id),
+      hfTree(id).catch(() => []),
+    ]);
+    state.model = parseModelFromConfig(id, meta, cfg);
+    state.variants = buildVariants(id, tree, meta);
+    state.variantIdx = state.variants.length - 1; // default to largest (highest quality) variant
+    if (state.variants.length === 0) {
+      info.innerHTML = `<div class="error">No weight files found in repo. Try a different model.</div>`;
+      return;
+    }
+    update();
+  } catch (e) {
+    info.innerHTML = `<div class="error">Could not load model: ${e.message}. GGUF-only repos sometimes lack config.json — try the source/unquantized repo to load architecture info.</div>`;
+  }
+}
+
+init();
+</script>
+</body>
+</html>
